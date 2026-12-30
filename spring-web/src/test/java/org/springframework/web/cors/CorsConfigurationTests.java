@@ -21,6 +21,8 @@ import java.util.Arrays;
 import java.util.Collections;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.ThreadMode;
 
 import org.springframework.http.HttpMethod;
 
@@ -389,6 +391,57 @@ class CorsConfigurationTests {
 
 		config.setAllowedOriginPatterns(Collections.singletonList("https://*.specific.port.com:[8080,8081]"));
 		assertThat(config.checkOrigin("https://example.specific.port.com:1234")).isNull();
+	}
+
+	@Test
+	void checkOriginPatternWithMultipleWildcards() {
+		CorsConfiguration config = new CorsConfiguration();
+		config.addAllowedOriginPattern("https://*.*.domain.com");
+		assertThat(config.checkOrigin("https://a.b.domain.com")).isEqualTo("https://a.b.domain.com");
+		assertThat(config.checkOrigin("https://a.b.c.domain.com")).isEqualTo("https://a.b.c.domain.com");
+		assertThat(config.checkOrigin("https://a.domain.com")).isNull();
+		assertThat(config.checkOrigin("https://a.b.domain.com.evil.com")).isNull();
+		assertThat(config.checkOrigin("http://a.b.domain.com")).isNull();
+	}
+
+	@Test
+	void checkOriginPatternWithPorts() {
+		CorsConfiguration config = new CorsConfiguration();
+		config.addAllowedOriginPattern("https://*.domain.com:[*]");
+		assertThat(config.checkOrigin("https://example.domain.com")).isEqualTo("https://example.domain.com");
+		assertThat(config.checkOrigin("https://example.domain.com:8080")).isEqualTo("https://example.domain.com:8080");
+		assertThat(config.checkOrigin("https://example.domain.com:")).isNull();
+		assertThat(config.checkOrigin("https://example.domain.com:80a")).isNull();
+		assertThat(config.checkOrigin("https://example.domain.com.evil.com:8080")).isNull();
+
+		config.setAllowedOriginPatterns(Collections.singletonList("https://*.domain.com:[8080,8081]"));
+		assertThat(config.checkOrigin("https://example.domain.com:8080")).isEqualTo("https://example.domain.com:8080");
+		assertThat(config.checkOrigin("https://example.domain.com:8081")).isEqualTo("https://example.domain.com:8081");
+		assertThat(config.checkOrigin("https://example.domain.com:8082")).isNull();
+		assertThat(config.checkOrigin("https://example.domain.com:80801")).isNull();
+		assertThat(config.checkOrigin("https://example.domain.com")).isNull();
+	}
+
+	@Test
+	@Timeout(value = 5, threadMode = ThreadMode.SEPARATE_THREAD)
+	void checkOriginPatternWithManyWildcardsAndLongOrigin() {
+		CorsConfiguration config = new CorsConfiguration();
+		config.addAllowedOriginPattern("https://" + "*b".repeat(12) + "*.example.com");
+		String origin = "https://" + "b".repeat(100);
+		assertThat(config.checkOrigin(origin)).isNull();
+		assertThat(config.checkOrigin(origin + ".example.com")).isEqualTo(origin + ".example.com");
+		assertThat(config.checkOrigin("https://" + "b".repeat(11) + ".example.com")).isNull();
+	}
+
+	@Test
+	@Timeout(value = 5, threadMode = ThreadMode.SEPARATE_THREAD)
+	void checkOriginPatternWithManyWildcardsAnyPortAndLongOrigin() {
+		CorsConfiguration config = new CorsConfiguration();
+		config.addAllowedOriginPattern("https://" + "*b".repeat(12) + "*.example.com:[*]");
+		String origin = "https://" + "b".repeat(100);
+		assertThat(config.checkOrigin(origin)).isNull();
+		assertThat(config.checkOrigin(origin + ":8080")).isNull();
+		assertThat(config.checkOrigin(origin + ".example.com:8080")).isEqualTo(origin + ".example.com:8080");
 	}
 
 	@Test
